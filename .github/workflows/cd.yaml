@@ -57,13 +57,11 @@ jobs:
         run: |
           kubectl --context=minikube set image `
             deployment/bc-api `
-            "bc-api=bc-api:$env:COMMIT_SHA"
+            "bc-api=bc-api:$COMMIT_SHA"
 
       - name: Attendre la fin du rolling update
         run: |
-          kubectl --context=minikube rollout status `
-            deployment/bc-api `
-            --timeout=180s
+          kubectl --context=minikube rollout status deployment/bc-api --timeout=180s
 
       - name: Test de fumée via l'Ingress
         run: |
