@@ -1,0 +1,88 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Démarrer Minikube
+        uses: medyagh/setup-minikube@latest
+        with:
+          driver: docker
+          container-runtime: docker
+
+      - name: Construire les images dans Minikube
+        run: |
+          eval "$(minikube docker-env)"
+
+          docker build -t bc-trainer:1.0 app/trainer
+          docker build -t bc-api:1.0 --build-arg APP_VERSION=1.0 app/api
+          docker build -t bc-front:1.0 app/front
+
+      - name: Créer les Secrets depuis GitHub
+        env:
+          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          API_KEY: ${{ secrets.API_KEY }}
+        run: |
+          : "${MINIO_ACCESS_KEY:?Secret MINIO_ACCESS_KEY manquant}"
+          : "${MINIO_SECRET_KEY:?Secret MINIO_SECRET_KEY manquant}"
+          : "${API_KEY:?Secret API_KEY manquant}"
+
+          kubectl create secret generic minio-secret \
+            --from-literal=MINIO_ACCESS_KEY="$MINIO_ACCESS_KEY" \
+            --from-literal=MINIO_SECRET_KEY="$MINIO_SECRET_KEY"
+
+          kubectl create secret generic api-secret \
+            --from-literal=API_KEY="$API_KEY"
+
+      - name: Déployer la stack dans l'ordre du TP
+        run: |
+          # 1. Configuration et MinIO
+          kubectl apply \
+            -f k8s/02-configmaps.yaml \
+            -f k8s/03-minio.yaml
+
+          kubectl rollout status deployment/minio --timeout=300s
+
+          # 2. Entraînement : attendre la fin du Job
+          kubectl apply -f k8s/04-train-job-v1.yaml
+
+          kubectl wait \
+            --for=condition=complete \
+            job/bc-train-v1 \
+            --timeout=600s
+
+          # 3. Redis, API et frontend
+          kubectl apply \
+            -f k8s/05-redis.yaml \
+            -f k8s/06-api.yaml
+
+          kubectl apply -f k8s/07-front.yaml
+
+          kubectl rollout status deployment/bc-api --timeout=300s
+
+      - name: Test de fumée
+        run: |
+          kubectl port-forward svc/bc-api 8000:8000 \
+            > /tmp/bc-api-port-forward.log 2>&1 &
+
+          PORT_FORWARD_PID=$!
+          trap 'kill "$PORT_FORWARD_PID" 2>/dev/null || true' EXIT
+
+          curl --fail --show-error \
+            --retry 15 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            --connect-timeout 2 \
+            --max-time 5 \
+            http://localhost:8000/api/info

@@ -1,0 +1,36 @@
+# Partie 3 - Job d'entraînement v1 (LogisticRegression + Ridge)
+# Généré avec : kubectl create job bc-train-v1 --image=bc-trainer:1.0 --dry-run=client -o yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bc-train-v1
+spec:
+  backoffLimit: 4             # nombre de nouvelles tentatives en cas d'échec
+  template:
+    metadata:
+      labels:
+        app: bc-train
+        model-version: v1
+    spec:
+      restartPolicy: Never    # obligatoire pour un Job : Never ou OnFailure
+      containers:
+      - name: trainer
+        image: bc-trainer:1.0
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - configMapRef:
+            name: ml-config
+        - secretRef:
+            name: minio-secret
+        env:
+        - name: MODEL_VERSION
+          value: "v1"
+        - name: ALGO
+          value: "linear"
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi

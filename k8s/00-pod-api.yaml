@@ -1,0 +1,14 @@
+# Partie 1 - un Pod seul : fragile (pas recréé s'il est supprimé)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bc-api-pod
+  labels:
+    app: bc-api-pod
+spec:
+  containers:
+  - name: api
+    image: bc-api:1.0
+    imagePullPolicy: IfNotPresent
+    ports:
+    - containerPort: 8000
