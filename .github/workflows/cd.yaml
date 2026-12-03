@@ -25,7 +25,7 @@ jobs:
 
     defaults:
       run:
-        shell: powershell
+        shell: bash
 
     env:
       COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -43,13 +43,14 @@ jobs:
       - name: Construire et charger l'image de l'API
         run: |
           docker build `
-            -t "bc-api:$env:COMMIT_SHA" `
-            --build-arg "APP_VERSION=$env:COMMIT_SHA" `
+            -t "bc-api:$COMMIT_SHA" `
+            --build-arg "APP_VERSION=$COMMIT_SHA" `
             app/api
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          minikube image load "bc-api:$env:COMMIT_SHA"
+          # minikube image load "bc-api:$env:COMMIT_SHA"
+          minikube image load "bc-api:$COMMIT_SHA"
 
       - name: Mettre à jour l'image
         id: update
