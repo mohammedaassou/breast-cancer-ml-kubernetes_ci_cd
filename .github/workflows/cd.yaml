@@ -46,17 +46,15 @@ jobs:
             -t "bc-api:$COMMIT_SHA" \
             --build-arg "APP_VERSION=$COMMIT_SHA" \
             app/api
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # minikube image load "bc-api:$env:COMMIT_SHA"
           minikube image load "bc-api:$COMMIT_SHA"
 
       - name: Mettre à jour l'image
         id: update
         run: |
-          kubectl --context=minikube set image `
-            deployment/bc-api `
-            "bc-api=bc-api:$COMMIT_SHA"
+          kubectl --context=minikube set image \
+            deployment/bc-api \
+            "api=bc-api:$COMMIT_SHA"
 
       - name: Attendre la fin du rolling update
         run: |
@@ -64,18 +62,31 @@ jobs:
 
       - name: Test de fumée via l'Ingress
         run: |
-          curl.exe --fail --show-error `
-            --connect-timeout 5 `
-            --max-time 15 `
-            http://bc.local/api/info
+          if curl --silent --fail --connect-timeout 2 --max-time 5 http://bc.local/api/info; then
+            exit 0
+          fi
+
+          kubectl --context=minikube -n ingress-nginx port-forward \
+            svc/ingress-nginx-controller 18080:80 \
+            > /tmp/bc-ingress-port-forward.log 2>&1 &
+
+          PORT_FORWARD_PID=$!
+          trap 'kill "$PORT_FORWARD_PID" 2>/dev/null || true' EXIT
+
+          curl --fail --show-error \
+            --retry 15 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            --connect-timeout 2 \
+            --max-time 10 \
+            -H "Host: bc.local" \
+            http://127.0.0.1:18080/api/info
 
       - name: Rollback si échec
         if: failure() && steps.update.outcome == 'success'
         run: |
           kubectl --context=minikube rollout undo deployment/bc-api
 
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          kubectl --context=minikube rollout status `
-            deployment/bc-api `
+          kubectl --context=minikube rollout status \
+            deployment/bc-api \
             --timeout=180s
