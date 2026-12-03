@@ -42,11 +42,10 @@ jobs:
 
       - name: Construire et charger l'image de l'API
         run: |
-          docker build `
-            -t "bc-api:$COMMIT_SHA" `
-            --build-arg "APP_VERSION=$COMMIT_SHA" `
+          docker build \
+            -t "bc-api:$COMMIT_SHA" \
+            --build-arg "APP_VERSION=$COMMIT_SHA" \
             app/api
-
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # minikube image load "bc-api:$env:COMMIT_SHA"
